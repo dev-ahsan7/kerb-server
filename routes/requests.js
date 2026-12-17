@@ -1,8 +1,25 @@
 import crypto from 'crypto';
 import express from 'express';
 import mongoose from 'mongoose';
-import { BEFORE_COLLECTION, MAX_DAYS_AHEAD, MAX_WEIGHT, TIME_SLOTS } from '../lib/constants.js';
-import { cleanText, getDate, isDate, isPhone, isPhoto, isText, round } from '../lib/helpers.js';
+import {
+  BEFORE_COLLECTION,
+  MAX_DAYS_AHEAD,
+  MAX_WEIGHT,
+  PAGE_SIZE,
+  REQUEST_STATUSES,
+  TIME_SLOTS,
+} from '../lib/constants.js';
+import {
+  cleanText,
+  escapeRegex,
+  getDate,
+  isDate,
+  isPhone,
+  isPhoto,
+  isText,
+  round,
+  setStatus,
+} from '../lib/helpers.js';
 import { verifyRole, verifyToken } from '../middleware/auth.js';
 import Area from '../models/Area.js';
 import Category from '../models/Category.js';
@@ -100,6 +117,46 @@ router.post('/', verifyToken, verifyRole('customer'), async (req, res) => {
   res.status(201).send(request);
 });
 
+// My requests, with search, status filter, sorting and pages
+router.get('/', verifyToken, verifyRole('customer'), async (req, res) => {
+  const { status, sort } = req.query;
+  const search = cleanText(req.query.search, 50);
+
+  const filter = { customerId: req.user._id };
+  if (search) {
+    const text = new RegExp(escapeRegex(search), 'i');
+    filter.$or = [{ requestNumber: text }, { 'items.name': text }];
+  }
+
+  // The filter buttons show how many requests each status has
+  const counts = await Request.aggregate([
+    { $match: filter },
+    { $group: { _id: '$status', count: { $sum: 1 } } },
+  ]);
+  const byStatus = counts.map((item) => ({ status: item._id, count: item.count }));
+
+  if (REQUEST_STATUSES.includes(status)) {
+    filter.status = status;
+  }
+  const total = byStatus
+    .filter((item) => !filter.status || item.status === filter.status)
+    .reduce((sum, item) => sum + item.count, 0);
+  const totalPages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
+  const page = Math.min(Math.max(parseInt(req.query.page) || 1, 1), totalPages);
+
+  // The operator can move a pickup, then the new date counts
+  const order = sort === 'oldest' ? 1 : -1;
+  const requests = await Request.aggregate([
+    { $match: filter },
+    { $addFields: { pickupDate: { $ifNull: ['$scheduledDate', '$preferredDate'] } } },
+    { $sort: { pickupDate: order, createdAt: order, _id: order } },
+    { $skip: (page - 1) * PAGE_SIZE },
+    { $limit: PAGE_SIZE },
+  ]);
+
+  res.send({ requests, byStatus, total, page, totalPages });
+});
+
 // Totals for the customer dashboard, only from their own requests
 router.get('/stats', verifyToken, verifyRole('customer'), async (req, res) => {
   const customerId = req.user._id;
@@ -137,6 +194,34 @@ router.get('/stats', verifyToken, verifyRole('customer'), async (req, res) => {
     upcoming,
     recent,
   });
+});
+
+// One request, only if it belongs to this customer
+const findMyRequest = (req) =>
+  mongoose.isValidObjectId(req.params.id) &&
+  Request.findOne({ _id: req.params.id, customerId: req.user._id });
+
+router.get('/:id', verifyToken, verifyRole('customer'), async (req, res) => {
+  const request = await findMyRequest(req);
+  if (!request) {
+    return res.status(404).send({ message: 'Request not found' });
+  }
+  res.send(request);
+});
+
+router.patch('/:id/cancel', verifyToken, verifyRole('customer'), async (req, res) => {
+  const request = await findMyRequest(req);
+  if (!request) {
+    return res.status(404).send({ message: 'Request not found' });
+  }
+  if (!BEFORE_COLLECTION.includes(request.status)) {
+    return res.status(400).send({ message: 'This request can no longer be cancelled' });
+  }
+
+  setStatus(request, 'CANCELLED');
+  request.cancelledBy = 'customer';
+  await request.save();
+  res.send(request);
 });
 
 export default router;

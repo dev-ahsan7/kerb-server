@@ -31,6 +31,12 @@ app.use((req, res) => {
 
 // Express 5 sends errors from async routes here
 app.use((error, req, res, next) => {
+  // Two people changed the same request at once
+  if (error.name === 'VersionError') {
+    return res
+      .status(409)
+      .send({ message: 'This request was just changed. Please reload the page.' });
+  }
   console.error(error);
   res.status(error.status ?? 500).send({ message: 'Something went wrong' });
 });

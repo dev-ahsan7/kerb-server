@@ -20,6 +20,9 @@ The API runs at http://localhost:8110.
 | GET | `/areas` | All active service areas |
 | GET | `/users/me` | The logged in user |
 | POST | `/requests` | Send a pickup request as a customer |
+| GET | `/requests` | My requests, with `search`, `status`, `sort` and `page` |
 | GET | `/requests/stats` | Totals, upcoming pickups and recent requests of the logged in customer |
+| GET | `/requests/:id` | Details of one of my requests |
+| PATCH | `/requests/:id/cancel` | Cancel my request before the collection |
 
 Private routes need a token from the website: `Authorization: Bearer <token>`.
