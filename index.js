@@ -32,7 +32,7 @@ app.use((req, res) => {
 // Express 5 sends errors from async routes here
 app.use((error, req, res, next) => {
   console.error(error);
-  res.status(500).send({ message: 'Something went wrong' });
+  res.status(error.status ?? 500).send({ message: 'Something went wrong' });
 });
 
 app.listen(PORT, () => {

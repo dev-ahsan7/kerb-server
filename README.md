@@ -19,6 +19,7 @@ The API runs at http://localhost:8110.
 | GET | `/categories` | All active waste categories |
 | GET | `/areas` | All active service areas |
 | GET | `/users/me` | The logged in user |
+| POST | `/requests` | Send a pickup request as a customer |
 | GET | `/requests/stats` | Totals, upcoming pickups and recent requests of the logged in customer |
 
 Private routes need a token from the website: `Authorization: Bearer <token>`.
