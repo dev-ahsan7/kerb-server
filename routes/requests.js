@@ -161,7 +161,7 @@ router.get('/', verifyToken, verifyRole('customer'), async (req, res) => {
 router.get('/stats', verifyToken, verifyRole('customer'), async (req, res) => {
   const customerId = req.user._id;
 
-  const [byStatus, [waste], [paid], upcoming, recent] = await Promise.all([
+  const [byStatus, [waste], [paid], upcoming, recent, due] = await Promise.all([
     Request.aggregate([
       { $match: { customerId } },
       { $group: { _id: '$status', count: { $sum: 1 } } },
@@ -179,6 +179,7 @@ router.get('/stats', verifyToken, verifyRole('customer'), async (req, res) => {
       .sort({ preferredDate: 1 })
       .limit(3),
     Request.find({ customerId }).sort({ createdAt: -1 }).limit(5),
+    Request.find({ customerId, status: 'AWAITING_PAYMENT' }).sort({ updatedAt: 1 }),
   ]);
 
   const count = (status) => byStatus.find((item) => item._id === status)?.count ?? 0;
@@ -193,6 +194,7 @@ router.get('/stats', verifyToken, verifyRole('customer'), async (req, res) => {
     byStatus: byStatus.map((item) => ({ status: item._id, count: item.count })),
     upcoming,
     recent,
+    due,
   });
 });
 

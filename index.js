@@ -2,8 +2,10 @@ import 'dotenv/config';
 import cors from 'cors';
 import express from 'express';
 import mongoose from 'mongoose';
+import { stripeWebhook } from './lib/payments.js';
 import areaRoutes from './routes/areas.js';
 import categoryRoutes from './routes/categories.js';
+import paymentRoutes from './routes/payments.js';
 import requestRoutes from './routes/requests.js';
 import userRoutes from './routes/users.js';
 
@@ -14,6 +16,8 @@ await mongoose.connect(process.env.MONGODB_URI, { dbName: 'kerb' });
 console.log('Connected to MongoDB');
 
 app.use(cors({ origin: process.env.CLIENT_URL }));
+// Stripe signs the raw body, so this route comes before express.json()
+app.post('/payments/webhook', express.raw({ type: 'application/json' }), stripeWebhook);
 app.use(express.json());
 
 app.get('/', (req, res) => {
@@ -24,6 +28,7 @@ app.use('/categories', categoryRoutes);
 app.use('/areas', areaRoutes);
 app.use('/users', userRoutes);
 app.use('/requests', requestRoutes);
+app.use('/payments', paymentRoutes);
 
 app.use((req, res) => {
   res.status(404).send({ message: 'Route not found' });

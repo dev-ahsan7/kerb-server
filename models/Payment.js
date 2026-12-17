@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { CURRENCY, TRANSACTION_STATUSES } from '../lib/constants.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -10,13 +11,9 @@ const paymentSchema = new mongoose.Schema(
     stripeSessionId: { type: String, required: true, unique: true },
     transactionId: String,
     amount: { type: Number, required: true },
-    currency: { type: String, default: 'bdt' },
+    currency: { type: String, default: CURRENCY },
     method: String,
-    status: {
-      type: String,
-      enum: ['PENDING', 'PAID', 'FAILED', 'CANCELLED'],
-      default: 'PENDING',
-    },
+    status: { type: String, enum: TRANSACTION_STATUSES, default: 'PENDING' },
     failReason: String,
     paidAt: Date,
   },

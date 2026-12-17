@@ -24,5 +24,9 @@ The API runs at http://localhost:8110.
 | GET | `/requests/stats` | Totals, upcoming pickups and recent requests of the logged in customer |
 | GET | `/requests/:id` | Details of one of my requests |
 | PATCH | `/requests/:id/cancel` | Cancel my request before the collection |
+| GET | `/payments` | My payments and the requests that wait for a payment |
+| POST | `/payments` | Open a Stripe page for a final fee |
+| POST | `/payments/result` | Check with Stripe what happened to a payment |
+| POST | `/payments/webhook` | Stripe calls this when a payment changes |
 
 Private routes need a token from the website: `Authorization: Bearer <token>`.
