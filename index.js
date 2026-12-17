@@ -4,6 +4,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import areaRoutes from './routes/areas.js';
 import categoryRoutes from './routes/categories.js';
+import userRoutes from './routes/users.js';
 
 const app = express();
 const PORT = process.env.PORT || 8110;
@@ -20,6 +21,7 @@ app.get('/', (req, res) => {
 
 app.use('/categories', categoryRoutes);
 app.use('/areas', areaRoutes);
+app.use('/users', userRoutes);
 
 app.use((req, res) => {
   res.status(404).send({ message: 'Route not found' });

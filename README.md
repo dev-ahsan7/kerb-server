@@ -8,6 +8,7 @@ The Express and MongoDB API for [Kerb](https://github.com/dev-ahsan7/kerb-client
 2. Copy `.env.example` to `.env` and add your own values.
 3. Run `npm run seed` to add the first waste categories and service areas.
 4. Run `npm run dev`.
+5. Run `npm run create-admin` once to create the admin from your `.env`. Log in with it on the website, then remove the password from `.env`.
 
 The API runs at http://localhost:8110.
 
@@ -17,3 +18,6 @@ The API runs at http://localhost:8110.
 |---|---|---|
 | GET | `/categories` | All active waste categories |
 | GET | `/areas` | All active service areas |
+| GET | `/users/me` | The logged in user |
+
+Private routes need a token from the website: `Authorization: Bearer <token>`.
