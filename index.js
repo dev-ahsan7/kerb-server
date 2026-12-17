@@ -2,6 +2,7 @@ import 'dotenv/config';
 import cors from 'cors';
 import express from 'express';
 import mongoose from 'mongoose';
+import areaRoutes from './routes/areas.js';
 import categoryRoutes from './routes/categories.js';
 
 const app = express();
@@ -18,6 +19,7 @@ app.get('/', (req, res) => {
 });
 
 app.use('/categories', categoryRoutes);
+app.use('/areas', areaRoutes);
 
 app.use((req, res) => {
   res.status(404).send({ message: 'Route not found' });

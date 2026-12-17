@@ -1,7 +1,8 @@
-// Adds the first waste categories: npm run seed
-// Categories that already exist are not changed
+// Adds the first waste categories and service areas: npm run seed
+// The ones that already exist are not changed
 import 'dotenv/config';
 import mongoose from 'mongoose';
+import Area from '../models/Area.js';
 import Category from '../models/Category.js';
 
 const photo = (id) => `https://images.unsplash.com/photo-${id}?w=1200&q=75&fit=crop&fm=jpg`;
@@ -57,16 +58,48 @@ const categories = [
   },
 ];
 
+const areas = [
+  {
+    name: 'Dhanmondi',
+    city: 'Dhaka',
+    description: 'Road 1 to 32, including Satmasjid Road and Lake side.',
+  },
+  { name: 'Gulshan', city: 'Dhaka', description: 'Gulshan 1, Gulshan 2 and the avenue offices.' },
+  { name: 'Mirpur', city: 'Dhaka', description: 'Section 1, 2, 6, 10, 11 and 12.' },
+  { name: 'Uttara', city: 'Dhaka', description: 'Sector 1 to 14, homes and shops.' },
+  {
+    name: 'Mohammadpur',
+    city: 'Dhaka',
+    description: 'Town Hall, Shyamoli and the housing societies.',
+  },
+  { name: 'Sonadanga', city: 'Khulna', description: 'Residential area phase 1 and 2.' },
+  { name: 'Khalishpur', city: 'Khulna', description: 'Housing estate and the nearby market.' },
+  {
+    name: 'Agrabad',
+    city: 'Chattogram',
+    description: 'Commercial area and CDA residential area.',
+  },
+];
+
 await mongoose.connect(process.env.MONGODB_URI, { dbName: 'kerb' });
 
-let added = 0;
+let addedCategories = 0;
 for (const category of categories) {
   const exists = await Category.exists({ name: category.name });
   if (!exists) {
     await Category.create(category);
-    added += 1;
+    addedCategories += 1;
   }
 }
 
-console.log(`${added} categories added`);
+let addedAreas = 0;
+for (const area of areas) {
+  const exists = await Area.exists({ name: area.name, city: area.city });
+  if (!exists) {
+    await Area.create(area);
+    addedAreas += 1;
+  }
+}
+
+console.log(`${addedCategories} categories and ${addedAreas} areas added`);
 await mongoose.disconnect();
