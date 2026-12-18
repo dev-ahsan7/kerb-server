@@ -19,7 +19,7 @@ router.use(verifyToken, verifyRole('admin'));
 
 // All requests, with search, filters, sorting and pages
 router.get('/', async (req, res) => {
-  const { status, payment, sort } = req.query;
+  const { status, payment, operator, sort } = req.query;
   const search = cleanText(req.query.search, 50);
 
   const filter = {};
@@ -29,6 +29,11 @@ router.get('/', async (req, res) => {
   }
   if (PAYMENT_STATUSES.includes(payment)) {
     filter.paymentStatus = payment;
+  }
+
+  // For the details page of an operator
+  if (mongoose.isValidObjectId(operator)) {
+    filter.operatorId = new mongoose.Types.ObjectId(operator);
   }
 
   // The filter buttons show how many requests each status has

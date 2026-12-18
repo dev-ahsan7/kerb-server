@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import { stripeWebhook } from './lib/payments.js';
 import adminRoutes from './routes/admin.js';
 import adminCategoryRoutes from './routes/admin-categories.js';
+import adminOperatorRoutes from './routes/admin-operators.js';
 import adminRequestRoutes from './routes/admin-requests.js';
 import areaRoutes from './routes/areas.js';
 import categoryRoutes from './routes/categories.js';
@@ -34,6 +35,7 @@ app.use('/requests', requestRoutes);
 app.use('/payments', paymentRoutes);
 app.use('/admin', adminRoutes);
 app.use('/admin/categories', adminCategoryRoutes);
+app.use('/admin/operators', adminOperatorRoutes);
 app.use('/admin/requests', adminRequestRoutes);
 
 app.use((req, res) => {
