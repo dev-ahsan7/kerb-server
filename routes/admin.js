@@ -69,6 +69,7 @@ router.get('/stats', async (req, res) => {
             weight: { $sum: { $sum: '$items.actualWeight' } },
           },
         },
+        { $lookup: { from: 'areas', localField: '_id', foreignField: '_id', as: 'area' } },
         { $sort: { weight: -1, requests: -1 } },
       ]),
 
@@ -115,7 +116,13 @@ router.get('/stats', async (req, res) => {
       image: item.category[0]?.image,
       weight: round(item.weight),
     })),
-    byArea: byArea.map((item) => ({ ...item, weight: round(item.weight) })),
+    byArea: byArea.map((item) => ({
+      _id: item._id,
+      name: item.area[0]?.name ?? item.name,
+      city: item.area[0]?.city ?? item.city,
+      requests: item.requests,
+      weight: round(item.weight),
+    })),
   });
 });
 
