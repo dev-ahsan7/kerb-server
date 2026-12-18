@@ -6,7 +6,7 @@ The Express and MongoDB API for [Kerb](https://github.com/dev-ahsan7/kerb-client
 
 1. Run `npm install`.
 2. Copy `.env.example` to `.env` and add your own values.
-3. Run `npm run seed` to add the first waste categories and service areas.
+3. Run `npm run seed` to add the first waste categories, service areas and recycling centers.
 4. Run `npm run dev`.
 5. Run `npm run create-admin` once to create the admin from your `.env`. Log in with it on the website, then remove the password from `.env`.
 

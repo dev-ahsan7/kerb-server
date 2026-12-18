@@ -6,6 +6,7 @@ import { stripeWebhook } from './lib/payments.js';
 import adminRoutes from './routes/admin.js';
 import adminAreaRoutes from './routes/admin-areas.js';
 import adminCategoryRoutes from './routes/admin-categories.js';
+import adminCenterRoutes from './routes/admin-centers.js';
 import adminOperatorRoutes from './routes/admin-operators.js';
 import adminRequestRoutes from './routes/admin-requests.js';
 import areaRoutes from './routes/areas.js';
@@ -38,6 +39,7 @@ app.use('/admin', adminRoutes);
 app.use('/admin/areas', adminAreaRoutes);
 app.use('/admin/categories', adminCategoryRoutes);
 app.use('/admin/operators', adminOperatorRoutes);
+app.use('/admin/recycling-centers', adminCenterRoutes);
 app.use('/admin/requests', adminRequestRoutes);
 
 app.use((req, res) => {

@@ -1,4 +1,5 @@
 import express from 'express';
+import { getCenterStats } from '../lib/center-stats.js';
 import { getLastMonths, round } from '../lib/helpers.js';
 import { verifyRole, verifyToken } from '../middleware/auth.js';
 import Payment from '../models/Payment.js';
@@ -17,74 +18,85 @@ const monthOf = (field) => ({
 
 // Numbers and charts for the overview
 router.get('/stats', async (req, res) => {
-  const [byRole, byStatus, requestMonths, revenueMonths, wasteMonths, byCategory, byArea, [waste]] =
-    await Promise.all([
-      User.aggregate([{ $group: { _id: '$role', count: { $sum: 1 } } }]),
-      Request.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-      Request.aggregate([{ $group: { _id: monthOf('$createdAt'), count: { $sum: 1 } } }]),
-      Payment.aggregate([
-        { $match: { status: 'PAID' } },
-        { $group: { _id: monthOf('$paidAt'), amount: { $sum: '$amount' } } },
-      ]),
-      // collectionDate is text like 2026-12-18, so the month is its first 7 letters
-      Request.aggregate([
-        { $match: { collectionDate: { $type: 'string' } } },
-        {
-          $group: {
-            _id: { $substrBytes: ['$collectionDate', 0, 7] },
-            weight: { $sum: { $sum: '$items.actualWeight' } },
-          },
+  const [
+    byRole,
+    byStatus,
+    requestMonths,
+    revenueMonths,
+    wasteMonths,
+    byCategory,
+    byArea,
+    byCenter,
+    [waste],
+  ] = await Promise.all([
+    User.aggregate([{ $group: { _id: '$role', count: { $sum: 1 } } }]),
+    Request.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    Request.aggregate([{ $group: { _id: monthOf('$createdAt'), count: { $sum: 1 } } }]),
+    Payment.aggregate([
+      { $match: { status: 'PAID' } },
+      { $group: { _id: monthOf('$paidAt'), amount: { $sum: '$amount' } } },
+    ]),
+    // collectionDate is text like 2026-12-18, so the month is its first 7 letters
+    Request.aggregate([
+      { $match: { collectionDate: { $type: 'string' } } },
+      {
+        $group: {
+          _id: { $substrBytes: ['$collectionDate', 0, 7] },
+          weight: { $sum: { $sum: '$items.actualWeight' } },
         },
-      ]),
+      },
+    ]),
 
-      // Kilos of every waste type, with the photo of the category
-      Request.aggregate([
-        { $unwind: '$items' },
-        { $match: { 'items.actualWeight': { $gt: 0 } } },
-        {
-          $group: {
-            _id: '$items.categoryId',
-            name: { $last: '$items.name' },
-            weight: { $sum: '$items.actualWeight' },
-          },
+    // Kilos of every waste type, with the photo of the category
+    Request.aggregate([
+      { $unwind: '$items' },
+      { $match: { 'items.actualWeight': { $gt: 0 } } },
+      {
+        $group: {
+          _id: '$items.categoryId',
+          name: { $last: '$items.name' },
+          weight: { $sum: '$items.actualWeight' },
         },
-        {
-          $lookup: {
-            from: 'categories',
-            localField: '_id',
-            foreignField: '_id',
-            as: 'category',
-          },
+      },
+      {
+        $lookup: {
+          from: 'categories',
+          localField: '_id',
+          foreignField: '_id',
+          as: 'category',
         },
-        { $sort: { weight: -1 } },
-      ]),
+      },
+      { $sort: { weight: -1 } },
+    ]),
 
-      Request.aggregate([
-        {
-          $group: {
-            _id: '$areaId',
-            name: { $last: '$areaName' },
-            city: { $last: '$city' },
-            requests: { $sum: 1 },
-            weight: { $sum: { $sum: '$items.actualWeight' } },
-          },
+    Request.aggregate([
+      {
+        $group: {
+          _id: '$areaId',
+          name: { $last: '$areaName' },
+          city: { $last: '$city' },
+          requests: { $sum: 1 },
+          weight: { $sum: { $sum: '$items.actualWeight' } },
         },
-        { $lookup: { from: 'areas', localField: '_id', foreignField: '_id', as: 'area' } },
-        { $sort: { weight: -1, requests: -1 } },
-      ]),
+      },
+      { $lookup: { from: 'areas', localField: '_id', foreignField: '_id', as: 'area' } },
+      { $sort: { weight: -1, requests: -1 } },
+    ]),
 
-      Request.aggregate([
-        { $unwind: '$items' },
-        {
-          $group: {
-            _id: null,
-            collected: { $sum: '$items.actualWeight' },
-            recycled: { $sum: '$items.recyclableWeight' },
-            notRecycled: { $sum: '$items.nonRecyclableWeight' },
-          },
+    getCenterStats(),
+
+    Request.aggregate([
+      { $unwind: '$items' },
+      {
+        $group: {
+          _id: null,
+          collected: { $sum: '$items.actualWeight' },
+          recycled: { $sum: '$items.recyclableWeight' },
+          notRecycled: { $sum: '$items.nonRecyclableWeight' },
         },
-      ]),
-    ]);
+      },
+    ]),
+  ]);
 
   const countUsers = (role) => byRole.find((item) => item._id === role)?.count ?? 0;
   const countRequests = (status) => byStatus.find((item) => item._id === status)?.count ?? 0;
@@ -123,6 +135,7 @@ router.get('/stats', async (req, res) => {
       requests: item.requests,
       weight: round(item.weight),
     })),
+    byCenter,
   });
 });
 

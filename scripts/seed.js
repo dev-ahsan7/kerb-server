@@ -1,9 +1,10 @@
-// Adds the first waste categories and service areas: npm run seed
+// Adds the first waste categories, service areas and recycling centers: npm run seed
 // The ones that already exist are not changed
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import Area from '../models/Area.js';
 import Category from '../models/Category.js';
+import RecyclingCenter from '../models/RecyclingCenter.js';
 
 const photo = (id) => `https://images.unsplash.com/photo-${id}?w=1200&q=75&fit=crop&fm=jpg`;
 
@@ -81,6 +82,12 @@ const areas = [
   },
 ];
 
+const centers = [
+  { name: 'Matuail Recovery Center', address: 'Matuail, Jatrabari, Dhaka' },
+  { name: 'Green Delta Recyclers', address: 'BSCIC Industrial Area, Tongi, Gazipur' },
+  { name: 'Rupsha Material Works', address: 'Rupsha Industrial Area, Khulna' },
+];
+
 await mongoose.connect(process.env.MONGODB_URI, { dbName: 'kerb' });
 
 let addedCategories = 0;
@@ -101,5 +108,14 @@ for (const area of areas) {
   }
 }
 
-console.log(`${addedCategories} categories and ${addedAreas} areas added`);
+let addedCenters = 0;
+for (const center of centers) {
+  const exists = await RecyclingCenter.exists({ name: center.name });
+  if (!exists) {
+    await RecyclingCenter.create(center);
+    addedCenters += 1;
+  }
+}
+
+console.log(`Added: ${addedCategories} categories, ${addedAreas} areas, ${addedCenters} centers`);
 await mongoose.disconnect();
