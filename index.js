@@ -3,6 +3,7 @@ import cors from 'cors';
 import express from 'express';
 import mongoose from 'mongoose';
 import { stripeWebhook } from './lib/payments.js';
+import adminRoutes from './routes/admin.js';
 import areaRoutes from './routes/areas.js';
 import categoryRoutes from './routes/categories.js';
 import paymentRoutes from './routes/payments.js';
@@ -29,6 +30,7 @@ app.use('/areas', areaRoutes);
 app.use('/users', userRoutes);
 app.use('/requests', requestRoutes);
 app.use('/payments', paymentRoutes);
+app.use('/admin', adminRoutes);
 
 app.use((req, res) => {
   res.status(404).send({ message: 'Route not found' });
