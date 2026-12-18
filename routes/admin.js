@@ -1,4 +1,5 @@
 import express from 'express';
+import { getCategoryStats } from '../lib/category-stats.js';
 import { getCenterStats } from '../lib/center-stats.js';
 import { getLastMonths, round } from '../lib/helpers.js';
 import { verifyRole, verifyToken } from '../middleware/auth.js';
@@ -47,27 +48,7 @@ router.get('/stats', async (req, res) => {
       },
     ]),
 
-    // Kilos of every waste type, with the photo of the category
-    Request.aggregate([
-      { $unwind: '$items' },
-      { $match: { 'items.actualWeight': { $gt: 0 } } },
-      {
-        $group: {
-          _id: '$items.categoryId',
-          name: { $last: '$items.name' },
-          weight: { $sum: '$items.actualWeight' },
-        },
-      },
-      {
-        $lookup: {
-          from: 'categories',
-          localField: '_id',
-          foreignField: '_id',
-          as: 'category',
-        },
-      },
-      { $sort: { weight: -1 } },
-    ]),
+    getCategoryStats({}),
 
     Request.aggregate([
       {
@@ -122,12 +103,7 @@ router.get('/stats', async (req, res) => {
     revenue: round(revenueMonths.reduce((sum, item) => sum + item.amount, 0)),
     monthly,
     byStatus: byStatus.map((item) => ({ status: item._id, count: item.count })),
-    byCategory: byCategory.map((item) => ({
-      _id: item._id,
-      name: item.category[0]?.name ?? item.name,
-      image: item.category[0]?.image,
-      weight: round(item.weight),
-    })),
+    byCategory,
     byArea: byArea.map((item) => ({
       _id: item._id,
       name: item.area[0]?.name ?? item.name,
