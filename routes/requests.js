@@ -12,6 +12,7 @@ import {
 import {
   cleanText,
   escapeRegex,
+  formatDay,
   getDate,
   getFee,
   isDate,
@@ -21,6 +22,7 @@ import {
   round,
   setStatus,
 } from '../lib/helpers.js';
+import { notifyAdmins, notifyOperator } from '../lib/notify.js';
 import { verifyRole, verifyToken } from '../middleware/auth.js';
 import Area from '../models/Area.js';
 import Category from '../models/Category.js';
@@ -111,6 +113,11 @@ router.post('/', verifyToken, verifyRole('customer'), async (req, res) => {
     history: [{ status: 'REQUESTED', at: new Date() }],
   });
 
+  await notifyAdmins(
+    request,
+    'New pickup request',
+    `${req.user.name} needs a pickup in ${area.name} on ${formatDay(preferredDate)}.`,
+  );
   res.status(201).send(request);
 });
 
@@ -220,6 +227,13 @@ router.patch('/:id/cancel', verifyToken, verifyRole('customer'), async (req, res
   setStatus(request, 'CANCELLED');
   request.cancelledBy = 'customer';
   await request.save();
+
+  await notifyOperator(
+    request,
+    'Pickup cancelled',
+    `${request.customer.name} cancelled. You do not have to go there.`,
+  );
+  await notifyAdmins(request, 'Request cancelled', `${request.customer.name} cancelled the pickup.`);
   res.send(request);
 });
 

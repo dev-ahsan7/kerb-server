@@ -6,8 +6,10 @@ import {
   PAYMENT_STATUSES,
   REQUEST_STATUSES,
 } from '../lib/constants.js';
-import { cleanText, escapeRegex, isText, setStatus } from '../lib/helpers.js';
+import { cleanText, escapeRegex, formatDay, isText, setStatus } from '../lib/helpers.js';
+import { notifyCustomer, notifyOldOperator, notifyOperator } from '../lib/notify.js';
 import { verifyRole, verifyToken } from '../middleware/auth.js';
+import Notification from '../models/Notification.js';
 import Payment from '../models/Payment.js';
 import Request from '../models/Request.js';
 import User from '../models/User.js';
@@ -120,6 +122,7 @@ router.patch('/:id/assign', loadRequest, async (req, res) => {
     return res.status(400).send({ message: `${operator.name} already has this request` });
   }
 
+  const oldOperatorId = request.operatorId;
   request.operatorId = operator._id;
   request.operator = { name: operator.name, email: operator.email, phone: operator.phone };
   // A new operator has to confirm the pickup time again
@@ -129,6 +132,26 @@ router.patch('/:id/assign', loadRequest, async (req, res) => {
     setStatus(request, 'APPROVED');
   }
   await request.save();
+
+  if (oldOperatorId) {
+    await notifyOldOperator(oldOperatorId, request);
+    await notifyCustomer(
+      request,
+      'You have a new operator',
+      `${operator.name} collects your waste now and will confirm the time.`,
+    );
+  } else {
+    await notifyCustomer(
+      request,
+      'Your request is approved',
+      `${operator.name} collects your waste and will confirm the time.`,
+    );
+  }
+  await notifyOperator(
+    request,
+    'New pickup for you',
+    `${request.customer.name} in ${request.areaName} asked for ${formatDay(request.preferredDate)}. Please confirm the time.`,
+  );
   res.send(request);
 });
 
@@ -146,6 +169,13 @@ router.patch('/:id/reject', loadRequest, async (req, res) => {
   request.rejectionReason = reason.trim();
   setStatus(request, 'REJECTED');
   await request.save();
+
+  await notifyCustomer(request, 'We can not collect this one', request.rejectionReason);
+  await notifyOperator(
+    request,
+    'Pickup cancelled',
+    `The request of ${request.customer.name} was rejected. You do not have to go there.`,
+  );
   res.send(request);
 });
 
@@ -158,6 +188,17 @@ router.patch('/:id/cancel', loadRequest, async (req, res) => {
   setStatus(request, 'CANCELLED');
   request.cancelledBy = 'admin';
   await request.save();
+
+  await notifyCustomer(
+    request,
+    'Your pickup is cancelled',
+    `We had to cancel your pickup on ${formatDay(request.scheduledDate ?? request.preferredDate)}.`,
+  );
+  await notifyOperator(
+    request,
+    'Pickup cancelled',
+    `The pickup at ${request.customer.name} is cancelled. You do not have to go there.`,
+  );
   res.send(request);
 });
 
@@ -168,6 +209,8 @@ router.delete('/:id', loadRequest, async (req, res) => {
     });
   }
   await req.request.deleteOne();
+  // Their links would lead nowhere
+  await Notification.deleteMany({ requestId: req.request._id });
   res.send({ message: 'Request deleted' });
 });
 

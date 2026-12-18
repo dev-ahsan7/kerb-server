@@ -12,6 +12,8 @@ import {
 import {
   cleanText,
   escapeRegex,
+  formatDay,
+  formatPrice,
   getDate,
   getFee,
   getLastMonths,
@@ -20,6 +22,7 @@ import {
   round,
   setStatus,
 } from '../lib/helpers.js';
+import { notifyAdmins, notifyCustomer } from '../lib/notify.js';
 import { verifyRole, verifyToken } from '../middleware/auth.js';
 import RecyclingCenter from '../models/RecyclingCenter.js';
 import Request from '../models/Request.js';
@@ -204,12 +207,24 @@ router.patch('/requests/:id/schedule', loadMyRequest, async (req, res) => {
     return res.status(400).send({ message: 'Please choose a time slot' });
   }
 
+  const isFirstTime = request.status === 'APPROVED';
+  const isSameTime =
+    request.scheduledDate === scheduledDate && request.scheduledSlot === scheduledSlot;
+
   request.scheduledDate = scheduledDate;
   request.scheduledSlot = scheduledSlot;
-  if (request.status === 'APPROVED') {
+  if (isFirstTime) {
     setStatus(request, 'SCHEDULED');
   }
   await request.save();
+
+  if (!isSameTime) {
+    await notifyCustomer(
+      request,
+      isFirstTime ? 'Your pickup is confirmed' : 'Your pickup has a new time',
+      `${request.operator.name} comes on ${formatDay(scheduledDate)}, ${scheduledSlot.replace('-', 'to')}.`,
+    );
+  }
   res.send(request);
 });
 
@@ -252,10 +267,21 @@ router.patch('/requests/:id/collect', loadMyRequest, async (req, res) => {
   request.collectionDate = collectionDate;
   request.collectionNotes = cleanText(collectionNotes, 500);
   request.proofImage = isPhoto(proofImage) ? proofImage : '';
-  if (request.status === 'SCHEDULED') {
+  const isFirstTime = request.status === 'SCHEDULED';
+  if (isFirstTime) {
     setStatus(request, 'COLLECTED');
   }
   await request.save();
+
+  // Not again when the operator only corrects a weight
+  if (isFirstTime) {
+    const weight = round(request.items.reduce((sum, item) => sum + item.actualWeight, 0));
+    await notifyCustomer(
+      request,
+      'We collected your waste',
+      `It was ${weight} kg. We check the final fee and tell you when you can pay.`,
+    );
+  }
   res.send(request);
 });
 
@@ -268,6 +294,12 @@ router.patch('/requests/:id/confirm-fee', loadMyRequest, async (req, res) => {
 
   setStatus(request, 'AWAITING_PAYMENT');
   await request.save();
+
+  await notifyCustomer(
+    request,
+    'Your final fee is ready',
+    `Please pay ${formatPrice(request.finalFee)} by card.`,
+  );
   res.send(request);
 });
 
@@ -331,6 +363,11 @@ router.patch('/requests/:id/complete', loadMyRequest, async (req, res) => {
 
   setStatus(request, 'COMPLETED');
   await request.save();
+
+  const sumOf = (field) => round(request.items.reduce((sum, item) => sum + item[field], 0));
+  const result = `${sumOf('recyclableWeight')} of ${sumOf('actualWeight')} kg`;
+  await notifyCustomer(request, 'Your waste is recycled', `We recycled ${result}. See the details.`);
+  await notifyAdmins(request, 'Request completed', `${req.user.name} recycled ${result}.`);
   res.send(request);
 });
 
