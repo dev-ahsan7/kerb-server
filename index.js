@@ -10,6 +10,7 @@ import adminCenterRoutes from './routes/admin-centers.js';
 import adminOperatorRoutes from './routes/admin-operators.js';
 import adminRequestRoutes from './routes/admin-requests.js';
 import areaRoutes from './routes/areas.js';
+import assistantRoutes from './routes/assistant.js';
 import categoryRoutes from './routes/categories.js';
 import notificationRoutes from './routes/notifications.js';
 import operatorRoutes from './routes/operator.js';
@@ -19,6 +20,9 @@ import userRoutes from './routes/users.js';
 
 const app = express();
 const PORT = process.env.PORT || 8110;
+
+// Vercel sits in front of the server, this gives us the real IP of the visitor
+app.set('trust proxy', 1);
 
 await mongoose.connect(process.env.MONGODB_URI, { dbName: 'kerb' });
 console.log('Connected to MongoDB');
@@ -34,6 +38,7 @@ app.get('/', (req, res) => {
 
 app.use('/categories', categoryRoutes);
 app.use('/areas', areaRoutes);
+app.use('/assistant', assistantRoutes);
 app.use('/users', userRoutes);
 app.use('/requests', requestRoutes);
 app.use('/payments', paymentRoutes);
