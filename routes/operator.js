@@ -21,6 +21,7 @@ import {
   setStatus,
 } from '../lib/helpers.js';
 import { verifyRole, verifyToken } from '../middleware/auth.js';
+import RecyclingCenter from '../models/RecyclingCenter.js';
 import Request from '../models/Request.js';
 
 const router = express.Router();
@@ -101,12 +102,12 @@ router.get('/stats', async (req, res) => {
   });
 });
 
-// My requests, with search, status filter, sorting and pages
-router.get('/requests', async (req, res) => {
+// A list of my requests with search, status filter, sorting and pages
+const sendList = (statuses) => async (req, res) => {
   const { status, sort } = req.query;
   const search = cleanText(req.query.search, 50);
 
-  const filter = { operatorId: req.user._id };
+  const filter = { operatorId: req.user._id, status: { $in: statuses } };
   if (search) {
     const text = new RegExp(escapeRegex(search), 'i');
     filter.$or = [
@@ -124,11 +125,12 @@ router.get('/requests', async (req, res) => {
   ]);
   const byStatus = counts.map((item) => ({ status: item._id, count: item.count }));
 
-  if (REQUEST_STATUSES.includes(status)) {
+  const isFiltered = statuses.includes(status);
+  if (isFiltered) {
     filter.status = status;
   }
   const total = byStatus
-    .filter((item) => !filter.status || item.status === filter.status)
+    .filter((item) => !isFiltered || item.status === status)
     .reduce((sum, item) => sum + item.count, 0);
   const totalPages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
   const page = Math.min(Math.max(parseInt(req.query.page) || 1, 1), totalPages);
@@ -155,6 +157,16 @@ router.get('/requests', async (req, res) => {
   ]);
 
   res.send({ requests, byStatus, total, page, totalPages });
+};
+
+router.get('/requests', sendList(REQUEST_STATUSES));
+
+// The waste is sorted after the payment
+router.get('/recycling', sendList(['PAID', 'COMPLETED']));
+
+// Only the active centers can be chosen
+router.get('/recycling-centers', async (req, res) => {
+  res.send(await RecyclingCenter.find({ isActive: true }).select('name').sort({ name: 1 }));
 });
 
 // Puts the request on req.request, but only if it belongs to this operator
@@ -255,6 +267,69 @@ router.patch('/requests/:id/confirm-fee', loadMyRequest, async (req, res) => {
   }
 
   setStatus(request, 'AWAITING_PAYMENT');
+  await request.save();
+  res.send(request);
+});
+
+// Saves how much of one waste type can be recycled.
+// The operator can correct it until the request is completed
+router.patch('/requests/:id/items/:itemId/recycling', loadMyRequest, async (req, res) => {
+  const { request } = req;
+  const { recyclableWeight, nonRecyclableWeight, recyclingCenterId, processingNotes } =
+    req.body ?? {};
+
+  if (request.status !== 'PAID') {
+    return res.status(400).send({ message: 'This waste can not be sorted now' });
+  }
+  const item = request.items.find((one) => one.id === req.params.itemId);
+  if (!item) {
+    return res.status(404).send({ message: 'Waste type not found in this request' });
+  }
+
+  const isWeight = (value) => typeof value === 'number' && value >= 0;
+  if (
+    !isWeight(recyclableWeight) ||
+    !isWeight(nonRecyclableWeight) ||
+    round(round(recyclableWeight) + round(nonRecyclableWeight)) !== item.actualWeight
+  ) {
+    return res
+      .status(400)
+      .send({ message: `The two weights must add up to ${item.actualWeight} kg` });
+  }
+
+  // The center is optional, but it has to be active
+  let center = null;
+  if (recyclingCenterId) {
+    center =
+      mongoose.isValidObjectId(recyclingCenterId) &&
+      (await RecyclingCenter.findOne({ _id: recyclingCenterId, isActive: true }));
+    if (!center) {
+      return res.status(400).send({ message: 'Please choose an active recycling center' });
+    }
+  }
+
+  item.recyclableWeight = round(recyclableWeight);
+  item.nonRecyclableWeight = round(nonRecyclableWeight);
+  item.recyclingCenterId = center?._id;
+  item.recyclingCenterName = center?.name;
+  item.processingNotes = cleanText(processingNotes, 500);
+  item.processingStatus = 'PROCESSED';
+  item.processedAt = new Date();
+  await request.save();
+  res.send(request);
+});
+
+// Every waste type is sorted, the request is finished
+router.patch('/requests/:id/complete', loadMyRequest, async (req, res) => {
+  const { request } = req;
+  if (request.status !== 'PAID') {
+    return res.status(400).send({ message: 'Only a paid request can be completed' });
+  }
+  if (request.items.some((item) => item.processingStatus !== 'PROCESSED')) {
+    return res.status(400).send({ message: 'Please sort every waste type first' });
+  }
+
+  setStatus(request, 'COMPLETED');
   await request.save();
   res.send(request);
 });
