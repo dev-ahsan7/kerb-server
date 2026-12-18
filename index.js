@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { attachDatabasePool } from '@vercel/functions';
 import cors from 'cors';
 import express from 'express';
 import mongoose from 'mongoose';
@@ -24,10 +25,24 @@ const PORT = process.env.PORT || 8110;
 // Vercel sits in front of the server, this gives us the real IP of the visitor
 app.set('trust proxy', 1);
 
-await mongoose.connect(process.env.MONGODB_URI, { dbName: 'kerb' });
-console.log('Connected to MongoDB');
+mongoose.connection.once('connected', () => {
+  console.log('Connected to MongoDB');
+  // On Vercel this closes idle connections before the function sleeps
+  attachDatabasePool(mongoose.connection.getClient());
+});
 
 app.use(cors({ origin: process.env.CLIENT_URL }));
+
+// Connects on the first request, and again if the connection was lost.
+// When it is already connected, this does nothing
+app.use(async (req, res, next) => {
+  await mongoose.connect(process.env.MONGODB_URI, {
+    dbName: 'kerb',
+    serverSelectionTimeoutMS: 10000,
+  });
+  next();
+});
+
 // Stripe signs the raw body, so this route comes before express.json()
 app.post('/payments/webhook', express.raw({ type: 'application/json' }), stripeWebhook);
 app.use(express.json());
@@ -67,6 +82,11 @@ app.use((error, req, res, next) => {
   res.status(error.status ?? 500).send({ message: 'Something went wrong' });
 });
 
-app.listen(PORT, () => {
-  console.log(`Kerb server is running on port ${PORT}`);
-});
+// Vercel starts the server on its own
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`Kerb server is running on port ${PORT}`);
+  });
+}
+
+export default app;

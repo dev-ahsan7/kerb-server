@@ -2,6 +2,10 @@
 
 The Express and MongoDB API for [Kerb](https://github.com/dev-ahsan7/kerb-client), a smart waste collection and recycling platform.
 
+**Live API:** https://kerb-server.vercel.app
+
+**Live website:** https://kerb-phi.vercel.app
+
 Built with Express, Mongoose, jose for the tokens, Stripe for payments and Google Gemini for the AI assistant.
 
 ## Run it locally
@@ -26,7 +30,7 @@ The API runs at http://localhost:8110.
 | `GEMINI_API_KEY` | For the AI assistant, from Google AI Studio |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Only for `npm run create-admin` |
 
-To get Stripe webhooks on your computer, run `stripe listen --forward-to localhost:8110/payments/webhook`.
+To get Stripe webhooks on your computer, run `stripe listen --forward-to localhost:8110/payments/webhook`. The live API has its own webhook in the Stripe dashboard, for `checkout.session.completed`, `checkout.session.expired` and `payment_intent.payment_failed`.
 
 ## Routes
 
