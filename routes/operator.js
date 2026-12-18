@@ -1,7 +1,25 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import { getCategoryStats } from '../lib/category-stats.js';
-import { OPERATOR_TODO, PAGE_SIZE, REQUEST_STATUSES, TIME_SLOTS } from '../lib/constants.js';
-import { cleanText, escapeRegex, getLastMonths, round } from '../lib/helpers.js';
+import {
+  MAX_DAYS_AHEAD,
+  MAX_WEIGHT,
+  OPERATOR_TODO,
+  PAGE_SIZE,
+  REQUEST_STATUSES,
+  TIME_SLOTS,
+} from '../lib/constants.js';
+import {
+  cleanText,
+  escapeRegex,
+  getDate,
+  getFee,
+  getLastMonths,
+  isDate,
+  isPhoto,
+  round,
+  setStatus,
+} from '../lib/helpers.js';
 import { verifyRole, verifyToken } from '../middleware/auth.js';
 import Request from '../models/Request.js';
 
@@ -137,6 +155,108 @@ router.get('/requests', async (req, res) => {
   ]);
 
   res.send({ requests, byStatus, total, page, totalPages });
+});
+
+// Puts the request on req.request, but only if it belongs to this operator
+const loadMyRequest = async (req, res, next) => {
+  const request =
+    mongoose.isValidObjectId(req.params.id) &&
+    (await Request.findOne({ _id: req.params.id, operatorId: req.user._id }));
+  if (!request) {
+    return res.status(404).send({ message: 'Request not found' });
+  }
+  req.request = request;
+  next();
+};
+
+router.get('/requests/:id', loadMyRequest, (req, res) => {
+  res.send(req.request);
+});
+
+// Confirms the pickup time, or changes it before the collection
+router.patch('/requests/:id/schedule', loadMyRequest, async (req, res) => {
+  const { request } = req;
+  const { scheduledDate, scheduledSlot } = req.body ?? {};
+
+  if (!['APPROVED', 'SCHEDULED'].includes(request.status)) {
+    return res.status(400).send({ message: 'This pickup can no longer be scheduled' });
+  }
+  if (
+    !isDate(scheduledDate) ||
+    scheduledDate < getDate() ||
+    scheduledDate > getDate(MAX_DAYS_AHEAD)
+  ) {
+    return res.status(400).send({ message: 'Please choose a day in the next four weeks' });
+  }
+  if (!TIME_SLOTS.includes(scheduledSlot)) {
+    return res.status(400).send({ message: 'Please choose a time slot' });
+  }
+
+  request.scheduledDate = scheduledDate;
+  request.scheduledSlot = scheduledSlot;
+  if (request.status === 'APPROVED') {
+    setStatus(request, 'SCHEDULED');
+  }
+  await request.save();
+  res.send(request);
+});
+
+// Saves the real weights and calculates the final fee.
+// The operator can correct them until the fee is confirmed
+router.patch('/requests/:id/collect', loadMyRequest, async (req, res) => {
+  const { request } = req;
+  const { weights, collectionDate, collectionNotes, proofImage } = req.body ?? {};
+
+  if (!['SCHEDULED', 'COLLECTED'].includes(request.status)) {
+    return res.status(400).send({ message: 'The weights can not be changed now' });
+  }
+  if (
+    !isDate(collectionDate) ||
+    collectionDate > getDate() ||
+    collectionDate < getDate(0, request.createdAt)
+  ) {
+    return res.status(400).send({ message: 'Please choose the day you collected the waste' });
+  }
+
+  for (const item of request.items) {
+    const weight = weights?.[item._id];
+    if (typeof weight !== 'number' || !(weight >= 0 && weight <= MAX_WEIGHT)) {
+      return res.status(400).send({ message: `Please enter the real weight of ${item.name}` });
+    }
+
+    item.actualWeight = round(weight);
+    // With 0 kg there is nothing to sort later
+    const isEmpty = item.actualWeight === 0;
+    item.recyclableWeight = isEmpty ? 0 : undefined;
+    item.nonRecyclableWeight = isEmpty ? 0 : undefined;
+    item.processingStatus = isEmpty ? 'PROCESSED' : 'PENDING';
+  }
+  if (request.items.every((item) => item.actualWeight === 0)) {
+    return res.status(400).send({ message: 'Please enter a weight for at least one waste type' });
+  }
+
+  // Uses the prices saved in the request, never a price from the form
+  request.finalFee = getFee(request.items, 'actualWeight');
+  request.collectionDate = collectionDate;
+  request.collectionNotes = cleanText(collectionNotes, 500);
+  request.proofImage = isPhoto(proofImage) ? proofImage : '';
+  if (request.status === 'SCHEDULED') {
+    setStatus(request, 'COLLECTED');
+  }
+  await request.save();
+  res.send(request);
+});
+
+// The operator checked the fee, now the customer can pay it
+router.patch('/requests/:id/confirm-fee', loadMyRequest, async (req, res) => {
+  const { request } = req;
+  if (request.status !== 'COLLECTED') {
+    return res.status(400).send({ message: 'This fee can not be confirmed now' });
+  }
+
+  setStatus(request, 'AWAITING_PAYMENT');
+  await request.save();
+  res.send(request);
 });
 
 export default router;

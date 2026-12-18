@@ -13,6 +13,7 @@ import {
   cleanText,
   escapeRegex,
   getDate,
+  getFee,
   isDate,
   isPhone,
   isPhoto,
@@ -92,10 +93,6 @@ router.post('/', verifyToken, verifyRole('customer'), async (req, res) => {
     });
   }
 
-  const estimatedFee = round(
-    requestItems.reduce((sum, item) => sum + item.estimatedWeight * item.pricePerKg, 0),
-  );
-
   const request = await Request.create({
     requestNumber: createRequestNumber(),
     customerId: req.user._id,
@@ -108,7 +105,7 @@ router.post('/', verifyToken, verifyRole('customer'), async (req, res) => {
     preferredDate,
     timeSlot,
     instructions: cleanText(instructions, 500),
-    estimatedFee,
+    estimatedFee: getFee(requestItems, 'estimatedWeight'),
     status: 'REQUESTED',
     paymentStatus: 'UNPAID',
     history: [{ status: 'REQUESTED', at: new Date() }],

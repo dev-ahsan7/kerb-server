@@ -1,6 +1,6 @@
 import express from 'express';
 import mongoose from 'mongoose';
-import { CURRENCY, MIN_CARD_PAYMENT, PAGE_SIZE, TRANSACTION_STATUSES } from '../lib/constants.js';
+import { CURRENCY, MIN_FEE, PAGE_SIZE, TRANSACTION_STATUSES } from '../lib/constants.js';
 import { cleanText, escapeRegex } from '../lib/helpers.js';
 import { closePayment, confirmPayment, stripe } from '../lib/payments.js';
 import { verifyRole, verifyToken } from '../middleware/auth.js';
@@ -86,9 +86,9 @@ router.post('/', async (req, res) => {
     return res.status(400).send({ message: 'This request is not waiting for a payment' });
   }
 
-  if (request.finalFee < MIN_CARD_PAYMENT) {
+  if (request.finalFee < MIN_FEE) {
     return res.status(400).send({
-      message: `Cards only work from ৳${MIN_CARD_PAYMENT}. Please contact us to pay this fee.`,
+      message: `Cards only work from ৳${MIN_FEE}. Please contact us to pay this fee.`,
     });
   }
 
